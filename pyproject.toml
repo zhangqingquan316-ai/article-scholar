@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "article-scholar"
+version = "0.0.1"
+description = "MVP CLI: PDF → heuristic extract → stub report JSON + Markdown."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "PyMuPDF>=1.23.0",
+  "jsonschema>=4.0.0",
+]
+
+[project.scripts]
+article-scholar = "article_scholar.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
