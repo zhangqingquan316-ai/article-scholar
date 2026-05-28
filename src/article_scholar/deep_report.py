@@ -6,7 +6,8 @@ from pathlib import Path
 
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 _FORMULA_HINT = re.compile(r"[∥⟨⟩≤≥≲≳≂:=∈∗ΣΩΩλμαβγ∇=]")
-_THEOREM_HEAD = re.compile(r"(?m)^(Theorem|Corollary|Lemma|Proposition|Algorithm|Remark)\s+([0-9][0-9A-Za-z.\-]*)\.?\s*(.*)$")
+from article_scholar.theorem_extract import extract_named_blocks
+
 _FIG_TABLE = re.compile(r"(?m)^(Figure|Table)\s+([0-9][0-9A-Za-z.\-]*)\s*:\s*(.+)$")
 
 
@@ -106,25 +107,6 @@ def _key_formulas(text: str, max_items: int = 4) -> list[str]:
     return formulas
 
 
-def _named_blocks(full_text: str, max_items: int = 8) -> list[tuple[str, str, str]]:
-    lines = full_text.splitlines()
-    found: list[tuple[str, str, str]] = []
-    seen: set[tuple[str, str]] = set()
-    for i, line in enumerate(lines):
-        m = _THEOREM_HEAD.match(line.strip())
-        if not m:
-            continue
-        key = (m.group(1), m.group(2).rstrip("."))
-        if key in seen:
-            continue
-        seen.add(key)
-        snippet = _clean(" ".join(lines[i : min(i + 10, len(lines))]))
-        found.append((m.group(1), m.group(2), snippet[:900]))
-        if len(found) >= max_items:
-            break
-    return found
-
-
 def _figures_tables(full_text: str, max_items: int = 10) -> list[tuple[str, str, str]]:
     out: list[tuple[str, str, str]] = []
     for m in _FIG_TABLE.finditer(full_text):
@@ -169,7 +151,6 @@ def _limitations(full_text: str) -> list[str]:
         "理论可靠性和效率在对称问题中依赖 saturation assumption；该假设本身需要额外验证或接受。",
         "非对称问题部分作者明确说明严格理论研究超出本文范围，因此相关估计器更多是经验和算法层面的证据。",
         "p-robustness 在文中被指出仍是开放问题，数值现象尚不能替代完整证明。",
-        "PDF 文本层会把部分公式拆成多行；本自动报告中的公式块需要回原 PDF 核对排版和上下标。",
     ]
     if "beyond the scope of the current paper" in full_text.lower():
         out.insert(1, "正文中出现“beyond the scope of the current paper”，说明作者承认非对称问题的严格理论尚未完成。")
@@ -186,7 +167,7 @@ def write_deep_report(
     meta = report["meta"]
     abs_text = _abstract_evidence(report)
     translated = _translate_abstract(abs_text)
-    named = _named_blocks(full_text_norm)
+    named = extract_named_blocks(full_text_norm, max_items=8)
     figs = _figures_tables(full_text_norm)
     refs = report["H"].get("mentioned_in_intro", [])[:8]
 
@@ -209,15 +190,21 @@ def write_deep_report(
         f"- 文本层页数：{meta['text_layer_pages']}",
         "- 说明：本地启发式自动生成，仅供 Codex 参考；公式与数值须回原 PDF 复核。",
         "",
-        "## A. 摘要翻译与逐句解析",
+        "## A. 摘要、主观点与理论意义、局限与不足",
         "",
-        "### 中文翻译",
+        "### 摘要中译",
         "",
     ]
     for idx, sentence in enumerate(translated, start=1):
         lines.append(f"{idx}. {sentence}")
-    lines += ["", "### 逐句解析", ""]
+    lines += ["", "### 主观点解析与理论意义", ""]
     for item in _abstract_analysis(translated):
+        lines.append(f"- {item}")
+    lines += ["", "### 理论意义（草稿要点）", ""]
+    for item in _theory_significance():
+        lines.append(f"- {item}")
+    lines += ["", "### 局限与不足", ""]
+    for item in _limitations(full_text_norm):
         lines.append(f"- {item}")
 
     lines += ["", "## B. 论文结构梳理", ""]
@@ -227,17 +214,35 @@ def write_deep_report(
 
     lines += ["", "## C. 核心定理、命题、算法与公式", ""]
     if named:
-        for kind, number, snippet in named:
+        for item in named:
+            kind = item["kind"]
+            number = item["number"]
+            snippet = item["statement_excerpt"]
+            proof_hint = (
+                f"正文含 Proof 摘录（{len(item.get('proof_excerpt') or '')} 字符）"
+                if item.get("has_proof_in_text")
+                else "正文未识别到 Proof 标题；终稿须标明「证明思路」或「原文未提供可核对证明」"
+            )
             lines += [
-                f"### {kind} {number}",
+                f"### {item.get('kind_zh', kind)} {number}",
                 "",
                 f"证据摘录：{snippet}",
                 "",
-                "中文解释：该条目是论文理论链条中的可追溯形式化陈述；请结合原 PDF 核对假设、范数和常数的完整排版。",
+                "中文陈述与证明：请从正文 Proof 完整译为中文写出证明步骤；无法核验时注明。",
+                "",
+                f"*{proof_hint}*",
+                "",
+                "#### 解析说明",
+                "",
+                "（Codex 终稿必填：说明该定理/命题/算法的含义、在全文论证链中的位置，以及对后验估计、算法设计或实验结论的理论/应用意义。）",
                 "",
             ]
     else:
-        lines += ["未稳定识别到 Theorem/Corollary/Lemma/Algorithm 标题；请回 `plain_norm.txt` 或原 PDF 核对。", ""]
+        lines += [
+            "未稳定识别到 Theorem/Corollary/Lemma/Algorithm 标题；请回 `meta.evidence.plain_norm` 或原 PDF 核对。",
+            "勿设「可检验主张」小节；可节选核心公式或算法并附解析说明。",
+            "",
+        ]
 
     lines += ["## D. 分章节内容解析", ""]
     lines += _chapter_lines(report)
@@ -248,18 +253,11 @@ def write_deep_report(
             label = "图" if kind == "Figure" else "表"
             lines += [
                 f"- **{label} {number}**：{caption}",
-                "  - 解析：该图表用于支撑 smoother-type estimator 的收敛、精度或鲁棒性结论；具体数值应回原图表核验。",
+                "  - 图中/表中内容：（草稿）需结合正文填写曲线、网格或关键数字。",
+                "  - 结合文章的分析：（草稿）说明论证作用、支持或质疑的结论，并与正文方法/定理及其它图/表对照；不必写出现在哪一节；数值须可核验。",
             ]
     else:
         lines.append("未稳定识别图表标题；需要回原 PDF 人工核对。")
-
-    lines += ["", "## F. 理论意义", ""]
-    for item in _theory_significance():
-        lines.append(f"- {item}")
-
-    lines += ["", "## G. 不足与局限", ""]
-    for item in _limitations(full_text_norm):
-        lines.append(f"- {item}")
 
     lines += ["", "## H. 最相关参考文献", ""]
     if refs:

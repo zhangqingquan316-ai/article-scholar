@@ -25,14 +25,12 @@ def render_markdown_zh(report: dict, out_md: Path) -> None:
         "",
     ]
 
-    heads = ["A", "B", "C", "E", "F", "G"]
+    heads = ["A", "B", "C", "E"]
     titles = {
-        "A": "摘要翻译与解析",
+        "A": "摘要、主观点与理论意义、局限与不足",
         "B": "论文结构梳理",
         "C": "核心定理/命题解析",
         "E": "数值/实验解析",
-        "F": "理论意义",
-        "G": "局限与不足",
     }
     for k in heads:
         sec = report[k]

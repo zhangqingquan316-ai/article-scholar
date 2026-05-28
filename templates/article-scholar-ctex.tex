@@ -1,0 +1,118 @@
+% Pandoc template for article-scholar report.md → report.tex
+
+% Compile from package root: xelatex -output-directory=build report.tex
+
+\documentclass[11pt,a4paper]{ctexart}
+
+\usepackage{amsmath,amssymb,amsthm}
+
+\usepackage{graphicx}
+
+\usepackage{hyperref}
+
+\usepackage{geometry}
+
+\usepackage{longtable,booktabs,array,calc}
+\newcounter{none}
+
+\usepackage{float}
+
+\usepackage{etoolbox}
+
+\usepackage{caption}
+
+\usepackage{placeins}
+
+\geometry{margin=2.5cm}
+
+\graphicspath{{./}{figures/}}
+
+
+
+\captionsetup{font=small, skip=6pt, labelfont=bf}
+
+\setlength{\textfloatsep}{10pt plus 4pt minus 4pt}
+
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+
+\setlength{\intextsep}{10pt plus 4pt minus 4pt}
+
+
+
+% Pandoc 3.2+：Markdown 表格 → longtable
+
+\makeatletter
+
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+
+\makeatother
+
+
+
+% Pandoc 3.2+：图片缩放到版心内（上限 0.72 行宽 × 0.38 页高）
+
+\makeatletter
+
+\newsavebox\pandoc@box
+
+\newcommand*\pandocbounded[1]{%
+
+  \sbox\pandoc@box{#1}%
+
+  \Gscale@div\@tempa{0.38\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+
+  \Gscale@div\@tempb{0.72\linewidth}{\wd\pandoc@box}%
+
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi
+
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+
+  \else\usebox\pandoc@box%
+
+  \fi
+
+}
+
+\def\fps@figure{H}
+
+\makeatother
+
+
+
+\providecommand{\tightlist}{%
+
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+
+
+$if(title)$
+
+\title{$title$}
+
+$endif$
+
+$if(author)$
+
+\author{$author$}
+
+$endif$
+
+\date{$if(date)$$date$$else$\today$endif$}
+
+
+
+\begin{document}
+
+$if(title)$
+
+\maketitle
+
+$endif$
+
+
+
+$body$
+
+
+
+\end{document}

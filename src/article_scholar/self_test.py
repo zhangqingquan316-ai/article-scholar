@@ -48,6 +48,13 @@ def main() -> int:
             raise RuntimeError("sanity: report missing pipeline tag")
         if "evidence" not in data.get("meta", {}):
             raise RuntimeError("sanity: report missing meta.evidence")
+        if not data.get("meta", {}).get("output_package", "").startswith("outputs/"):
+            raise RuntimeError("sanity: missing outputs/ package in meta")
+        if out.name != "evidence.json":
+            raise RuntimeError("sanity: expected evidence.json in output package")
+        pkg = out.parent
+        if not (pkg / "figures_index.json").is_file():
+            raise RuntimeError("sanity: missing figures_index.json")
         print("SELFTEST_OK", out.as_posix())
         return 0
     finally:

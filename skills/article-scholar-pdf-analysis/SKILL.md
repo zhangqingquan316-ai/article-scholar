@@ -1,72 +1,96 @@
 ---
 name: article-scholar-pdf-analysis
 description: >-
-  Parse scholarly PDFs with article-scholar CLI, which writes only a same-basename JSON evidence file under reports, then Codex MUST write the final Chinese Markdown report under reports with the same basename. Run pip install -e ., article-scholar run, read the JSON evidence, write the .md A-H report; never fabricate citations, theorem numbers, or table values.
+  PDF → outputs/<pdf_stem>/evidence.json; Codex writes report.md; build-tex then build-pdf.
+  Deliver report.md + report.pdf (+ evidence.json). Never fabricate citations, numbers, or figure paths.
 ---
 
 # article-scholar PDF 解析（Codex Skill）
 
-> 细则见 **`reference.md`**；仓库根 **`AGENTS.md`** 为最短命令。
+> 成稿细则见 **`reference.md`**；仓库根 **`AGENTS.md`** 为最短命令。
 
-## 最终交付（仅两个文件）
+## 固定流程（五步，按序执行）
 
-对用户只交付 **`reports/`** 下与输入 PDF **主文件名一致** 的一对文件：
+| 步 | 命令 / 动作 | 产出 |
+|:--:|-------------|------|
+| 1 | `python -m pip install -e .`（未装时） | 环境 |
+| 2 | `article-scholar run "path/to/paper.pdf"` | **`evidence.json`**、`figures/`、`figures_index.json` |
+| 3 | 读 evidence + `figures/`，**写入** `report.md` | **`report.md`（内容权威）** |
+| 4 | `article-scholar build-tex "outputs/<pdf_stem>"` | `report.tex`（中间产物） |
+| 5 | 确认步骤 4 成功后，`article-scholar build-pdf "outputs/<pdf_stem>"` | **`report.pdf`** |
 
-| 文件 | 谁写 | 说明 |
-|:---|:---|:---|
-| **`reports/<pdf_stem>.json`** | CLI（`article-scholar run`） | 机器可读结构 + 抽取证据（含 `meta.evidence` 正文/分章/文献） |
-| **`reports/<pdf_stem>.md`** | **Codex** | 最终中文成稿（A–H） |
+- 第 3 步未完成 → 不得执行第 4、5 步。
+- 第 5 步 **必须在第 4 步成功之后**；`build-pdf` 会检查 `report.tex` 已存在且非占位内容。
+- 内容修改只改 `report.md`，改后重新执行第 4、5 步。
 
-示例：`inputs/My Paper.pdf` → `reports/My Paper.json` + `reports/My Paper.md`。
+**依赖**：Pandoc（`winget install JohnMacFarlane.Pandoc`）；TeX Live 的 `xelatex`（`build-pdf`）。装后新开终端。
 
-- 终端 **`EVIDENCE_JSON:`** / **`FINAL_DELIVERABLE:`** 给出完整路径。
-- 若同名 `.json` 或 `.md` 已存在，一对文件改为 **`<pdf_stem>_<run_id>.json`** / **`.md`**。
-- **不**再生成 `runs/`、`*_report.zh.*`、`*_deep.zh.*` 等中间态文件。
+## 向用户交付
 
-**仅跑 CLI 而不写 `.md` 终稿 → Skill 任务未完成。**
+| 文件 | 说明 |
+|:---|:---|
+| **`report.md`** | 中文深读成稿（主交付） |
+| **`report.pdf`** | 排版 PDF（主交付） |
+| **`evidence.json`** | CLI 机器证据（配套保留） |
 
----
-
-## Agent 硬性操作顺序
-
-1. `cd` **`article-scholar/`** 根。
-2. `python -m pip install -e .`（若未安装）。
-3. `article-scholar run "path/to/paper.pdf"`。
-4. 记下 **`EVIDENCE_JSON:`** 与 **`FINAL_DELIVERABLE:`** 路径。
-5. **只读** 该 JSON（重点：`meta.evidence.plain_norm`、`meta.evidence.segmentation_outline`、A–H 字段）；数字/定理/版式存疑 → **原 PDF**。
-6. **撰写并保存** `FINAL_DELIVERABLE` 所指 **`.md`**（A–H、中文主体）；禁止编造书目、定理号、表中数字。
-7. 向用户交付 **`.md` 终稿路径**；JSON 为配套机器结构，可一并说明。
-
-自检：`python -m article_scholar.self_test` → **`SELFTEST_OK`**；仍须写对应 **`.md`** 终稿。
+同目录还有 `figures/`、`report.tex`、`source.link` 等。
 
 ---
 
-## 最终成稿标准（A–H）
+## 输出包
+
+```text
+outputs/<pdf_stem>/
+  evidence.json       # 步骤 2（保留输出）
+  figures/            # 步骤 2
+  report.md           # 步骤 3
+  report.tex          # 步骤 4
+  report.pdf          # 步骤 5
+```
+
+---
+
+## `report.md` 结构（A/B/C/D/E/H）
 
 | 模块 | 要求 |
 |:---:|------|
-| **A** | 摘要完整中译 + 逐主张解析 |
-| **B** | 章节层级与逻辑链；**所有章节名称用中文**（如「1 引言」「2 方法」），禁止用英文原标题作目录/小节标题 |
-| **C** | 定理/命题/算法或「可检验主张」；公式 `$...$` / `$$...$$` |
-| **D** | 每一编号章的中文语义解析；**章标题与 B 一致，一律中文**（可参考 JSON 中 `title`，勿照搬 `heading_en`） |
-| **E** | 图表、数字、趋势；无法核验不写死 |
-| **F** | 理论意义（回扣正文） |
-| **G** | 局限（作者 + 方法 + 工具限制） |
-| **H** | 5–8 条可追溯文献 + 与本文关系 |
+| **A** | `### 摘要中译` → `### 主观点解析与理论意义` → `### 局限与不足`（无独立 F/G） |
+| **B** | 中文章节层级与逻辑链 |
+| **C** | 陈述 + 中文证明 + **`#### 解析说明`** |
+| **D** | 各章中文解析；引言读 `intro_citations` |
+| **E** | 见下「E 节插图与排版」 |
+| **H** | 5–8 条可追溯文献 |
 
-文首建议 YAML：`title`、`source_pdf`、`run_id`、`generated_by: codex`。
+禁止编造定理号、表中数字、文献或 `figures/` 路径。
+
+### E 节插图与排版（图 + 解说一体）
+
+- **禁止**裸 `![Fig 1](figures/fig-1.png)`；须中文 alt，并带 Pandoc 宽度：
+  ```markdown
+  ### 图 3.1（原 Fig. 3.1：……）
+
+  ![图 3.1 中文说明](figures/fig-3-1.png){width=70%}
+
+  - **图中/表中有什么**：……
+  - **结合文章的分析（必填）**：……
+  ```
+- 图与列表之间 **不要** 再插空行或新标题；解说紧接图片。
+- 默认宽度（未特别说明时）：
+
+| 图类型 | `{width=...}` |
+|:---|:---|
+| 收敛曲线、误差–自由度图 | `65%` |
+| 网格/剖分图 | `75%` |
+| 其它实验图 | `70%` |
+
+- `build-tex` 会将图限制在版心内并尽量与解说同页；改图宽只改 `report.md` 后重跑 `build-tex` / `build-pdf`。
 
 ---
 
 ## 完成判定
 
-- [ ] CLI 成功，得到成对的 `.json` / 目标 `.md` 路径  
-- [ ] 已读 JSON 证据（及必要时 PDF）  
-- [ ] 已写入 **`.md` 终稿**，A–H 齐全  
-- [ ] 已告知用户终稿路径  
-
----
-
-## 《问题定义》
-
-可选路径：`../../../Ariticle_Scholar/学术PDF解析Skill-问题定义与关键要求.md`。流水线 **`mvp-1-heuristic-seg`**；L2 终稿由 Codex 按 §1.2 撰写。
+- [ ] 步骤 2：`evidence.json` 已生成并保留
+- [ ] 步骤 3：`report.md` 已写入，A/B/C/D/E/H 达标
+- [ ] 步骤 4：`build-tex` 成功
+- [ ] 步骤 5：`build-pdf` 成功，`report.pdf` 已生成
+- [ ] 已告知用户 **`report.md`、`report.pdf`、`evidence.json`** 路径

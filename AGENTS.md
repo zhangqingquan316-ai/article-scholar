@@ -7,24 +7,13 @@
 - **`skills/article-scholar-pdf-analysis/SKILL.md`**
 - **`skills/article-scholar-pdf-analysis/reference.md`**
 
-## 工作流
+## 工作流（固定顺序）
 
 1. `python -m pip install -e .`
-2. `article-scholar run "path/to/paper.pdf"`
-3. 读 **`EVIDENCE_JSON:`** 所指 `reports\<pdf_stem>.json`（证据在 `meta.evidence`）
-4. **必须**写入 **`FINAL_DELIVERABLE:`** 所指 `reports\<pdf_stem>.md`（最终中文成稿；**B/D 章节名一律中文**）
-5. 告知用户 **`.md` 终稿路径**
+2. `article-scholar run "path/to/paper.pdf"` → **`evidence.json`** + `figures/`
+3. 读 evidence，**写入** `outputs/<pdf_stem>/report.md`
+4. `article-scholar build-tex "outputs/<pdf_stem>"`
+5. 确认 `build-tex` 成功后，`article-scholar build-pdf "outputs/<pdf_stem>"`
+6. 告知用户 **`report.md`、`report.pdf`、`evidence.json`** 路径
 
-**不生成** `runs/`、`*_report.zh.*`、`*_deep.zh.*`。仅一对 **`.json` + `.md`**（与 PDF 主文件名一致）。
-
-## 自检
-
-```bash
-python -m article_scholar.self_test
-```
-
-`SELFTEST_OK` 后仍须写对应 **`.md`** 终稿。
-
-## 父级 Git 根
-
-在父目录 `AGENTS.md` 中引导 `cd article-scholar`。
+Pandoc + TeX Live（`xelatex`）；装后新开终端。

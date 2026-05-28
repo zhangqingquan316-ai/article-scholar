@@ -6,6 +6,11 @@ from pathlib import Path
 
 from article_scholar.biblio import parse_numeric_references, select_relevant_references, slice_references_tail
 from article_scholar.chapter_title_zh import format_chapter_title, translate_section_title
+from article_scholar.intro_citations import build_intro_citation_briefs
+from article_scholar.theorem_extract import build_core_theorem_briefs, extract_named_blocks
+from article_scholar.tex_postprocess import postprocess_report_tex
+from article_scholar.output_naming import resolve_output_package
+from article_scholar.figures_extract import parse_figure_captions
 from article_scholar.deep_report import write_deep_report
 from article_scholar.normalize import expand_glued_section_headings
 from article_scholar.segment import build_chapters_bundle
@@ -100,6 +105,85 @@ class ChapterTitleZhTests(unittest.TestCase):
         self.assertEqual(translate_section_title("引言与背景"), "引言与背景")
 
 
+class TexPostprocessTests(unittest.TestCase):
+    def test_figure_h_and_float_barrier_in_section_e(self):
+        tex = (
+            "\\section{A}\n\\begin{figure}\n\\end{figure}\n"
+            "\\section{E. x}\n\\subsection{E.1}\n\\begin{figure}\n\\end{figure}\n"
+            "text\n\\section{H.}\n"
+        )
+        out = postprocess_report_tex(tex)
+        self.assertIn("\\begin{figure}[H]", out)
+        self.assertIn("\\FloatBarrier", out)
+        e_only = out[out.find("\\section{E.") : out.find("\\section{H.}")]
+        self.assertIn("\\FloatBarrier", e_only)
+        self.assertEqual(e_only.count("\\FloatBarrier"), 1)
+
+
+class OutputPackageTests(unittest.TestCase):
+    def test_resolve_output_package_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "outputs"
+            pkg = resolve_output_package(root, pdf_slug="My Paper", run_id="abc123")
+            self.assertEqual(pkg.stem, "My Paper")
+            self.assertEqual(pkg.evidence_json.name, "evidence.json")
+            self.assertEqual(pkg.report_md.name, "report.md")
+            self.assertEqual(pkg.figures_dir.name, "figures")
+            pkg.ensure_dirs()
+            pkg.evidence_json.write_text("{}", encoding="utf-8")
+            pkg2 = resolve_output_package(root, pdf_slug="My Paper", run_id="xyz")
+            self.assertEqual(pkg2.stem, "My Paper_xyz")
+
+
+class FigureCaptionTests(unittest.TestCase):
+    def test_parse_figure_captions(self):
+        text = "Figure 3.1: Convergence of error.\nFigure 3.2: Mesh.\n"
+        caps = parse_figure_captions(text)
+        self.assertEqual(len(caps), 2)
+        self.assertEqual(caps[0]["number"], "3.1")
+
+
+class CoreTheoremTests(unittest.TestCase):
+    def test_extract_theorems_and_briefs(self):
+        text = (
+            "Abstract: x.\n\n"
+            "Theorem 2.1. Let A be SPD.\n"
+            "Then error is bounded.\n"
+            "Proof.\n"
+            "By assumption we are done.\n\n"
+            "Corollary 2.2. It follows.\n"
+        )
+        blocks = extract_named_blocks(text)
+        self.assertEqual(len(blocks), 2)
+        self.assertTrue(blocks[0]["has_proof_in_text"])
+        briefs = build_core_theorem_briefs(text)
+        self.assertEqual(briefs["count"], 2)
+        self.assertIn("可检验主张", briefs["codex_section_note_zh"])
+
+
+class IntroCitationTests(unittest.TestCase):
+    def test_intro_citation_single_and_multiple(self):
+        body = (
+            "Abstract: Tiny.\n\n1 Introduction\n"
+            "We follow [8] for DG estimators and compare with [3,5,8].\n\n"
+            "2 Methods\nMore text here with enough characters for segmentation.\n\n"
+            "References\n"
+            "[3] A. Alpha. Work alpha. 2001.\n"
+            "[5] B. Beta. Work beta. 2002.\n"
+            "[8] C. Gamma. Work gamma. 2003.\n"
+        )
+        rf_main = body.split("References")[0]
+        refs = "References\n" + body.split("References", 1)[1]
+        bundle, _ = build_chapters_bundle(rf_main, excerpt_for_single="fallback")
+        briefs = build_intro_citation_briefs(rf_main, bundle, refs)
+        self.assertTrue(briefs["has_numeric_cites_in_intro"])
+        kinds = {g["kind"] for g in briefs["citation_groups"]}
+        self.assertIn("single", kinds)
+        self.assertIn("multiple", kinds)
+        multi = next(g for g in briefs["citation_groups"] if g["kind"] == "multiple")
+        self.assertEqual(multi["labels"], ["3", "5", "8"])
+
+
 class DeepReportTests(unittest.TestCase):
     def test_write_deep_report_outputs_final_chinese_sections(self):
         report = {
@@ -141,8 +225,10 @@ class DeepReportTests(unittest.TestCase):
             )
             text = out.read_text(encoding="utf-8")
         self.assertIn("CLI 草稿", text)
-        self.assertIn("摘要翻译", text)
+        self.assertIn("主观点解析与理论意义", text)
+        self.assertIn("局限与不足", text)
         self.assertIn("核心定理", text)
+        self.assertIn("解析说明", text)
         self.assertIn("$$", text)
 
 

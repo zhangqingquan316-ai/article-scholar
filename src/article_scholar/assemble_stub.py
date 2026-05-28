@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 SPEC_GAP = (
-    "本节为抽取线索；完整中文 A–H 成稿由 Codex 写入与 PDF 同名的 ``reports/<pdf_stem>.md``（见 ``meta.final_deliverable_md``）。"
+    "本节为抽取线索；完整中文 A–H 成稿由 Codex 写入 ``outputs/<pdf_stem>/report.md``（见 ``meta.final_deliverable_md``）。"
 )
 
 PIPELINE_VERSION = "mvp-1-heuristic-seg"
@@ -25,19 +25,28 @@ def build_report_document(
 ) -> dict:
     abs_body, abs_note = abstract_maybe
 
+    codex_a_outline = (
+        "【Codex 终稿 A 节结构 — 仅此一节承载以下内容，勿另设 F/G 节】\n"
+        "1. ### 摘要中译：完整简体中文翻译。\n"
+        "2. ### 主观点解析与理论意义：合并撰写。说明研究对象、方法、理论贡献、"
+        "与既有工作关系、实验结论与可质疑点；回扣正文依据。\n"
+        "3. ### 局限与不足：紧接上一小节。仅含作者自述局限与方法/证据层面不足；"
+        "勿写「本次解析工具限制」或 PDF/OCR 类说明。\n"
+        "D 节引言引用：见 JSON ``meta.evidence.intro_citations``（CLI 已解析序号与书目）。\n"
+        "术语可保留英文括注（如 smoother、saturation assumption）。\n"
+    )
+
     if abs_body:
         abstract_section = (
             "【摘要原文证据；非最终中文翻译】\n"
             + abs_body
-            + "\n\n【Codex 后处理要求】\n"
-            + "- 将上方摘要完整翻译为简体中文，不保留英文句子作为主体。\n"
-            + "- 逐句解释研究对象、方法、理论保证、实验结论与可质疑点。\n"
-            + "- 涉及 smoother、a posteriori estimator、saturation assumption 等术语时保留英文括注。\n"
+            + "\n\n"
+            + codex_a_outline
             + f"\n（截取备注：{abs_note}）"
         )
         abstract_fill = "heuristic_extract"
     else:
-        abstract_section = f"未发现可靠摘要摘录。{abs_note}\n\n{SPEC_GAP}"
+        abstract_section = f"未发现可靠摘要摘录。{abs_note}\n\n{codex_a_outline}\n\n{SPEC_GAP}"
         abstract_fill = "stub"
 
     seg_notes = [
@@ -101,7 +110,7 @@ def build_report_document(
             ),
         },
         "A": {
-            "content_zh": "摘要翻译与解析\n\n" + abstract_section,
+            "content_zh": "摘要、主观点与理论意义、局限与不足\n\n" + abstract_section,
             "evidence_refs": [],
             "fill_source": abstract_fill,
         },
@@ -112,7 +121,10 @@ def build_report_document(
         },
         "C": {
             "content_zh": (
-                "核心定理/命题解析（占位）。尚未做公式 OCR 或命题编号对齐。\n"
+                "核心定理/命题解析（占位）。读 JSON ``meta.evidence.core_theorems``。\n"
+                "Codex 终稿 C 节对每个核心定理/命题/推论：中文陈述 + 正文 Proof 的中文证明；"
+                "其后 **必填** ``#### 解析说明``（含义、全文作用与理论/应用意义）。\n"
+                "无形式化定理时节选核心公式或算法，仍须解析说明；**禁止**「可检验主张」小节。\n"
                 + SPEC_GAP
             ),
             "evidence_refs": [],
@@ -121,7 +133,9 @@ def build_report_document(
         "D": chapters_bundle,
         "E": {
             "content_zh": (
-                "数值/实验解析（占位）。未抽取表格结构与图注对齐。\n"
+                "图表与数值实验解析（占位）。读 ``meta.evidence.figures_index`` 与包内 ``figures/``。\n"
+                "Codex 终稿 E 节：``![说明](figures/fig-x-y.png)`` + 图中有什么 + 结合文章的分析；"
+                "图未提取时勿虚构路径。\n"
                 + SPEC_GAP
             ),
             "evidence_refs": [],
@@ -129,7 +143,7 @@ def build_report_document(
         },
         "F": {
             "content_zh": (
-                "理论意义（占位）。需 LLM / 结构化理论抽取后再撰写。\n"
+                "【已并入 A 节】终稿勿设独立「理论意义」章节；请在 A 节「主观点解析与理论意义」中撰写。\n"
                 + SPEC_GAP
             ),
             "evidence_refs": [],
@@ -137,7 +151,7 @@ def build_report_document(
         },
         "G": {
             "content_zh": (
-                "局限与不足（占位）。暂未区分作者自述与审计性批评。\n"
+                "【已并入 A 节】终稿在 A 节「局限与不足」撰写；勿写解析工具/PDF 抽取限制。\n"
                 + SPEC_GAP
             ),
             "evidence_refs": [],

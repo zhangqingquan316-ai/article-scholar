@@ -85,7 +85,7 @@ def parse_numeric_references(references_raw: str | None) -> list[ReferenceEntry]
     return entries
 
 
-def _expand_citation_payload(payload: str) -> list[str]:
+def expand_citation_labels(payload: str) -> list[str]:
     out: list[str] = []
     for part in re.split(r"\s*,\s*", payload):
         if not part:
@@ -125,7 +125,7 @@ def select_relevant_references(
     ranked: list[str] = []
     seen: set[str] = set()
     for match in _NUMERIC_CITE.finditer(head):
-        for label in _expand_citation_payload(match.group(1)):
+        for label in expand_citation_labels(match.group(1)):
             if label in by_label and label not in seen:
                 seen.add(label)
                 ranked.append(label)
